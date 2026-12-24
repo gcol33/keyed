@@ -38,6 +38,18 @@ diagnose_join <- function(x, y, by = NULL, use_joinspy = TRUE) {
   # Built-in diagnostics
   by_spec <- normalize_by(by, x, y)
 
+  if (length(by_spec$x) == 0) {
+    abort("`by` must be supplied when `x` and `y` have no common columns.")
+  }
+  missing_x <- setdiff(by_spec$x, names(x))
+  if (length(missing_x) > 0) {
+    abort(c("Join column(s) not found in x:", paste0("- ", missing_x)))
+  }
+  missing_y <- setdiff(by_spec$y, names(y))
+  if (length(missing_y) > 0) {
+    abort(c("Join column(s) not found in y:", paste0("- ", missing_y)))
+  }
+
   x_unique <- is_unique_on(x, by_spec$x)
   y_unique <- is_unique_on(y, by_spec$y)
 
@@ -108,18 +120,23 @@ normalize_by <- function(by, x, y) {
   }
 
   if (is.character(by)) {
-    if (is.null(names(by))) {
-      # Simple character vector
-      return(list(x = by, y = by))
-    } else {
-      # Named vector: c("x_col" = "y_col")
-      return(list(x = names(by), y = unname(by)))
-    }
+    # Unnamed elements use the same column name on both sides;
+    # named elements read c("x_col" = "y_col")
+    y_cols <- unname(by)
+    x_cols <- names(by) %||% y_cols
+    unnamed <- !nzchar(x_cols)
+    x_cols[unnamed] <- y_cols[unnamed]
+    return(list(x = x_cols, y = y_cols))
   }
 
-  # join_by() expressions - just use common approach for now
-  common <- intersect(names(x), names(y))
-  list(x = common, y = common)
+  if (inherits(by, "dplyr_join_by")) {
+    if (!all(by$condition == "==") || !all(by$filter == "none")) {
+      abort("Only equality conditions are supported in `join_by()`.")
+    }
+    return(list(x = by$x, y = by$y))
+  }
+
+  abort("`by` must be NULL, a character vector, or a `join_by()` specification.")
 }
 
 #' Count duplicate key values
@@ -136,21 +153,17 @@ estimate_join_size <- function(x, y, by_spec) {
   if (nrow(x) == 0 || nrow(y) == 0) return(0)
 
   # Get key values from both sides
-  x_keys <- x[by_spec$x]
-  y_keys <- y[by_spec$y]
+  x_keys <- as.data.frame(x)[by_spec$x]
+  y_keys <- as.data.frame(y)[by_spec$y]
+  names(y_keys) <- names(x_keys)
 
-  # Count occurrences of each key
-  x_counts <- as.data.frame(table(do.call(paste, c(x_keys, sep = "\x1f"))))
-  y_counts <- as.data.frame(table(do.call(paste, c(y_keys, sep = "\x1f"))))
+  # Count occurrences of each key, then pair the counts of matching keys
+  x_counts <- vctrs::vec_count(x_keys, sort = "none")
+  y_counts <- vctrs::vec_count(y_keys, sort = "none")
+  matched <- vctrs::vec_match(x_counts$key, y_counts$key)
 
-  names(x_counts) <- c("key", "x_n")
-  names(y_counts) <- c("key", "y_n")
-
-  # Join counts
-  merged <- merge(x_counts, y_counts, by = "key", all = FALSE)
-  if (nrow(merged) == 0) return(0)
-
-  sum(as.numeric(merged$x_n) * as.numeric(merged$y_n))
+  sum(as.numeric(x_counts$count) * as.numeric(y_counts$count[matched]),
+      na.rm = TRUE)
 }
 
 

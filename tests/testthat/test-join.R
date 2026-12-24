@@ -129,3 +129,52 @@ test_that("is_unique_on returns TRUE for empty data frame", {
   result <- keyed:::is_unique_on(df, "id")
   expect_true(result)
 })
+
+test_that("diagnose_join reads join_by() specifications", {
+  x <- data.frame(id = c(1, 1, 2), a = 1:3)
+  y <- data.frame(k = c(1, 1, 2), b = 1:3)
+
+  result <- diagnose_join(x, y, by = dplyr::join_by(id == k), use_joinspy = FALSE)
+
+  expect_equal(result$cardinality, "many-to-many")
+  expect_equal(result$max_result_rows, 5)
+  expect_equal(
+    result$max_result_rows,
+    nrow(dplyr::inner_join(x, y, by = dplyr::join_by(id == k),
+                           relationship = "many-to-many"))
+  )
+  expect_error(
+    diagnose_join(x, y, by = dplyr::join_by(id >= k), use_joinspy = FALSE),
+    "equality"
+  )
+})
+
+test_that("diagnose_join handles a partially named by", {
+  x <- data.frame(a = c(1, 1), b = 1:2)
+  y <- data.frame(a = c(1, 1), c = c(1L, 1L))
+
+  result <- diagnose_join(x, y, by = c("a", "b" = "c"), use_joinspy = FALSE)
+
+  expect_true(result$x_unique)
+  expect_false(result$y_unique)
+  expect_equal(result$cardinality, "one-to-many")
+  expect_equal(result$max_result_rows, 2)
+})
+
+test_that("diagnose_join keeps a missing key apart from the string 'NA'", {
+  x <- data.frame(id = c(NA, "NA"))
+  y <- data.frame(id = c(NA, "NA"))
+
+  result <- diagnose_join(x, y, by = "id", use_joinspy = FALSE)
+
+  expect_equal(result$max_result_rows, 2)
+  expect_equal(result$max_result_rows, nrow(dplyr::inner_join(x, y, by = "id")))
+})
+
+test_that("diagnose_join errors clearly without usable join columns", {
+  x <- data.frame(a = 1:2)
+  y <- data.frame(b = 1:2)
+
+  expect_error(diagnose_join(x, y, use_joinspy = FALSE), "no common columns")
+  expect_error(diagnose_join(x, y, by = "a", use_joinspy = FALSE), "not found in y")
+})
