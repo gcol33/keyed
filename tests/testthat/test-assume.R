@@ -124,3 +124,8 @@ test_that("lock_nrow errors in strict mode", {
   expect_error(lock_nrow(df, expected = 50, .strict = TRUE), class = "keyed_assumption_error")
   expect_error(lock_nrow(df, min = 200, .strict = TRUE), class = "keyed_assumption_error")
 })
+
+test_that("lock_coverage rejects a missing threshold", {
+  df <- data.frame(id = 1:3)
+  expect_error(lock_coverage(df, NA_real_), "between 0 and 1")
+})

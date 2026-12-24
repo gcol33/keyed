@@ -151,7 +151,7 @@ lock_complete <- function(.data, .strict = FALSE) {
 #'
 #' @export
 lock_coverage <- function(.data, threshold, ..., .strict = FALSE) {
-  if (!is.numeric(threshold) || length(threshold) != 1 ||
+  if (!is.numeric(threshold) || length(threshold) != 1 || is.na(threshold) ||
       threshold < 0 || threshold > 1) {
     abort("`threshold` must be a single number between 0 and 1.")
   }
