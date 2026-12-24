@@ -271,5 +271,14 @@ test_that("slice errors when a row is selected more than once", {
   df <- key(data.frame(id = 1:3, x = c("a", "b", "c")), id)
 
   expect_error(dplyr::slice(df, c(1, 1)), "no longer unique")
+  expect_error(dplyr::slice(df, c(1, 1, 2)), "no longer unique")
   expect_equal(dplyr::slice(df, c(3, 1))$id, c(3L, 1L))
+})
+
+test_that("rename keeps the name of a key column that is absent from the data", {
+  df <- key(data.frame(id = 1:3, x = c("a", "b", "c")), id)
+  df$id <- NULL
+
+  expect_equal(get_key_cols(dplyr::rename(df, y = x)), "id")
+  expect_equal(get_key_cols(dplyr::rename_with(df, toupper)), "id")
 })

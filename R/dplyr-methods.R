@@ -58,10 +58,14 @@ rekey_if_unique <- function(result, key_cols) {
 #' Key column names after a rename
 #'
 #' Renaming keeps column positions, so each key column is looked up by its
-#' position in the data before the rename.
+#' position in the data before the rename. A key column that is absent from
+#' the data keeps its name.
 #' @noRd
 renamed_key_cols <- function(before, after, key_cols) {
-  names(after)[match(key_cols, names(before))]
+  pos <- match(key_cols, names(before))
+  present <- !is.na(pos)
+  key_cols[present] <- names(after)[pos[present]]
+  key_cols
 }
 
 
