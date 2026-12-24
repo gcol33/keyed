@@ -41,6 +41,10 @@
 * `diagnose_join(use_joinspy = FALSE)` names both join columns and their types
   when the types are incompatible.
 
+* `lock_coverage()` reports a numeric `NA` threshold (`NA_real_`,
+  `NA_integer_`) as invalid. It used to fail with "missing value where
+  TRUE/FALSE needed".
+
 # keyed 0.2.0
 
 ## New Features

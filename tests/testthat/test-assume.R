@@ -127,7 +127,9 @@ test_that("lock_nrow errors in strict mode", {
 
 test_that("lock_coverage rejects a missing threshold", {
   df <- data.frame(id = 1:3)
-  expect_error(lock_coverage(df, NA_real_), "between 0 and 1")
+  for (threshold in list(NA, NA_integer_, NA_real_, NaN)) {
+    expect_error(lock_coverage(df, threshold), "between 0 and 1")
+  }
 })
 
 test_that("lock functions take strings and tidy-select helpers", {
