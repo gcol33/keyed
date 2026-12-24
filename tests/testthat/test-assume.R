@@ -129,3 +129,14 @@ test_that("lock_coverage rejects a missing threshold", {
   df <- data.frame(id = 1:3)
   expect_error(lock_coverage(df, NA_real_), "between 0 and 1")
 })
+
+test_that("lock functions take strings and tidy-select helpers", {
+  df <- data.frame(id = 1:3, x = c("a", NA, "c"), y = c(1, NA, NA))
+
+  expect_silent(lock_unique(df, "id"))
+  expect_silent(lock_unique(df, dplyr::all_of(c("id", "x"))))
+  expect_silent(lock_no_na(df, "id"))
+  expect_warning(lock_no_na(df, dplyr::where(is.numeric)), "y \\(2 NAs\\)")
+  expect_warning(lock_coverage(df, 0.5, dplyr::starts_with("y")), "Coverage")
+  expect_error(lock_no_na(df, "nonexistent"), "Column\\(s\\) not found")
+})

@@ -11,7 +11,8 @@ lock_coverage(.data, threshold, ..., .strict = FALSE)
 
 \item{threshold}{Minimum fraction of non-NA values (0 to 1).}
 
-\item{...}{Column names (unquoted) to check. If empty, checks all columns.}
+\item{...}{<\code{\link[dplyr:dplyr_tidy_select]{tidy-select}}> Columns to check.
+If empty, checks all columns.}
 
 \item{.strict}{If \code{TRUE}, error on failure. If \code{FALSE} (default), warn.}
 }

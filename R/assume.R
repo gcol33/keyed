@@ -9,7 +9,8 @@
 #' This is a point-in-time assertion that either passes silently or fails.
 #'
 #' @param .data A data frame.
-#' @param ... Column names (unquoted) to check for uniqueness.
+#' @param ... <[`tidy-select`][dplyr::dplyr_tidy_select]> Columns whose
+#'   combination is checked for uniqueness.
 #' @param .strict If `TRUE`, error on failure. If `FALSE` (default), warn.
 #'
 #' @return Invisibly returns `.data` (for piping).
@@ -28,14 +29,6 @@ lock_unique <- function(.data, ..., .strict = FALSE) {
 
   if (length(cols) == 0) {
     abort("At least one column must be specified.")
-  }
-
-  missing <- setdiff(cols, names(.data))
-  if (length(missing) > 0) {
-    abort(c(
-      "Column(s) not found:",
-      paste0("- ", missing)
-    ))
   }
 
   vals <- .data[cols]
@@ -64,7 +57,8 @@ lock_unique <- function(.data, ..., .strict = FALSE) {
 #' Checks that specified columns contain no NA values.
 #'
 #' @param .data A data frame.
-#' @param ... Column names (unquoted) to check. If empty, checks all columns.
+#' @param ... <[`tidy-select`][dplyr::dplyr_tidy_select]> Columns to check.
+#'   If empty, checks all columns.
 #' @param .strict If `TRUE`, error on failure. If `FALSE` (default), warn.
 #'
 #' @return Invisibly returns `.data` (for piping).
@@ -80,14 +74,6 @@ lock_no_na <- function(.data, ..., .strict = FALSE) {
 
   if (length(cols) == 0) {
     cols <- names(.data)
-  }
-
-  missing <- setdiff(cols, names(.data))
-  if (length(missing) > 0) {
-    abort(c(
-      "Column(s) not found:",
-      paste0("- ", missing)
-    ))
   }
 
   # Check each column for NAs
@@ -139,7 +125,8 @@ lock_complete <- function(.data, .strict = FALSE) {
 #'
 #' @param .data A data frame.
 #' @param threshold Minimum fraction of non-NA values (0 to 1).
-#' @param ... Column names (unquoted) to check. If empty, checks all columns.
+#' @param ... <[`tidy-select`][dplyr::dplyr_tidy_select]> Columns to check.
+#'   If empty, checks all columns.
 #' @param .strict If `TRUE`, error on failure. If `FALSE` (default), warn.
 #'
 #' @return Invisibly returns `.data` (for piping).
@@ -160,14 +147,6 @@ lock_coverage <- function(.data, threshold, ..., .strict = FALSE) {
 
   if (length(cols) == 0) {
     cols <- names(.data)
-  }
-
-  missing <- setdiff(cols, names(.data))
-  if (length(missing) > 0) {
-    abort(c(
-      "Column(s) not found:",
-      paste0("- ", missing)
-    ))
   }
 
   n_rows <- nrow(.data)

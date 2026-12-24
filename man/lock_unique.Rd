@@ -9,7 +9,8 @@ lock_unique(.data, ..., .strict = FALSE)
 \arguments{
 \item{.data}{A data frame.}
 
-\item{...}{Column names (unquoted) to check for uniqueness.}
+\item{...}{<\code{\link[dplyr:dplyr_tidy_select]{tidy-select}}> Columns whose
+combination is checked for uniqueness.}
 
 \item{.strict}{If \code{TRUE}, error on failure. If \code{FALSE} (default), warn.}
 }

@@ -5,8 +5,8 @@
 
 #' Add identity column
 #'
-#' Adds a stable UUID column to each row. This is an opt-in feature for
-#' tracking row lineage through transformations.
+#' Adds a column with one new unique ID per row. This is an opt-in feature
+#' for tracking row lineage through transformations.
 #'
 #' @param .data A data frame.
 #' @param .id Column name for the ID (default: ".id").
@@ -16,12 +16,15 @@
 #' @return Data frame with ID column added.
 #'
 #' @details
-#' IDs are generated using a hash of row content plus a random salt,
-#' making them stable for identical rows within a session but unique across
-#' different data frames.
+#' IDs are random and do not depend on the row content: two rows with the
+#' same values get different IDs, and every call to `add_id()` generates new
+#' ones. An ID identifies its row only because the column travels with the
+#' row through later transformations. Use [make_id()] for IDs that are
+#' computed from column values and are therefore reproducible.
 #'
-#' If the uuid package is available, it will be used for true UUIDs.
-#' Otherwise, a hash-based ID is generated.
+#' If the uuid package is available, each ID is a random UUID. Otherwise each
+#' ID is a 16-character xxhash64 digest of a random per-call salt and the row
+#' number.
 #'
 #' @examples
 #' df <- data.frame(x = 1:3, y = c("a", "b", "c"))
@@ -186,7 +189,8 @@ extend_id <- function(.data, .id = ".id") {
 #' Unlike [add_id()], this produces deterministic IDs based on column values.
 #'
 #' @param .data A data frame.
-#' @param ... Columns to combine into the ID.
+#' @param ... <[`tidy-select`][dplyr::dplyr_tidy_select]> Columns to combine
+#'   into the ID.
 #' @param .id Column name for the ID (default: ".id").
 #' @param .sep Separator between column values (default: "|").
 #'
@@ -206,14 +210,6 @@ make_id <- function(.data, ..., .id = ".id", .sep = "|") {
 
   if (length(cols) == 0) {
     abort("At least one column must be specified.")
-  }
-
-  missing <- setdiff(cols, names(.data))
-  if (length(missing) > 0) {
-    abort(c(
-      "Column(s) not found:",
-      paste0("- ", missing)
-    ))
   }
 
   if (.id %in% names(.data)) {

@@ -276,7 +276,8 @@ print.keyed_key_comparison <- function(x, ...) {
 #' Identifies rows with duplicate key values.
 #'
 #' @param .data A data frame.
-#' @param ... Column names to check. If empty, uses the key columns.
+#' @param ... <[`tidy-select`][dplyr::dplyr_tidy_select]> Columns to check.
+#'   If empty, uses the key columns.
 #'
 #' @return Data frame containing only the rows with duplicate keys,
 #'   with a `.n` column showing the count.

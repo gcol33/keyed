@@ -14,7 +14,6 @@
 #' @importFrom rlang enquo
 #' @importFrom rlang enquos
 #' @importFrom rlang eval_tidy
-#' @importFrom rlang as_label
 #' @importFrom rlang is_character
 #' @importFrom rlang is_null
 ## usethis namespace: end

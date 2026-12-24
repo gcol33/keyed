@@ -9,7 +9,8 @@ make_id(.data, ..., .id = ".id", .sep = "|")
 \arguments{
 \item{.data}{A data frame.}
 
-\item{...}{Columns to combine into the ID.}
+\item{...}{<\code{\link[dplyr:dplyr_tidy_select]{tidy-select}}> Columns to combine
+into the ID.}
 
 \item{.id}{Column name for the ID (default: ".id").}
 

@@ -9,7 +9,8 @@ find_duplicates(.data, ...)
 \arguments{
 \item{.data}{A data frame.}
 
-\item{...}{Column names to check. If empty, uses the key columns.}
+\item{...}{<\code{\link[dplyr:dplyr_tidy_select]{tidy-select}}> Columns to check.
+If empty, uses the key columns.}
 }
 \value{
 Data frame containing only the rows with duplicate keys,

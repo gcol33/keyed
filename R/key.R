@@ -6,11 +6,12 @@
 #' unique identifier for rows. Keys are validated for uniqueness at creation.
 #'
 #' @param .data A data frame or tibble.
-#' @param ... Column names (unquoted) that form the key. Can be a single column
-#'   or multiple columns for a composite key.
+#' @param ... <[`tidy-select`][dplyr::dplyr_tidy_select]> Columns that form
+#'   the key: bare names, strings, or selection helpers such as
+#'   [dplyr::all_of()] and [dplyr::starts_with()]. Several columns form a
+#'   composite key.
 #' @param .validate If `TRUE` (default), check that the key is unique.
 #' @param .strict If `TRUE`, error on non-unique keys. If `FALSE` (default),
-
 #'   warn but still attach the key.
 #'
 #' @return A keyed data frame (class `keyed_df`).
@@ -23,22 +24,19 @@
 #' df2 <- data.frame(country = c("US", "US", "UK"), year = c(2020, 2021, 2020), val = 1:3)
 #' key(df2, country, year)
 #'
+#' # Column names held in a character vector
+#' key_names <- c("country", "year")
+#' key(df2, dplyr::all_of(key_names))
+#'
 #' @export
 key <- function(.data, ..., .validate = TRUE, .strict = FALSE) {
-  key_cols <- key_cols_from_dots(.data, ...)
+  key_cols <- key_cols_from_dots(
+    .data, ...,
+    .missing = "Key column(s) not found in data:"
+  )
 
   if (length(key_cols) == 0) {
     abort("At least one key column must be specified.")
-  }
-
-  # Check columns exist
-
-  missing <- setdiff(key_cols, names(.data))
-  if (length(missing) > 0) {
-    abort(c(
-      "Key column(s) not found in data:",
-      paste0("- ", missing)
-    ))
   }
 
   # Validate uniqueness
@@ -59,7 +57,7 @@ key <- function(.data, ..., .validate = TRUE, .strict = FALSE) {
   if (!is.character(value)) {
     abort("`value` must be a character vector of column names.")
   }
-  key(.data, !!!rlang::syms(value))
+  key(.data, tidyselect::all_of(value))
 }
 
 #' Remove key from a data frame
@@ -145,14 +143,60 @@ new_keyed_df <- function(x, key_cols) {
 #' has its key removed.
 #' @noRd
 as_unkeyed_tibble <- function(x) {
-  if (inherits(x, "grouped_df")) unkey(x) else tibble::as_tibble(x)
+  x <- unkey(x)
+  if (inherits(x, "grouped_df")) x else tibble::as_tibble(x)
 }
 
 #' Is the key unique in `x`?
 #' @noRd
 key_is_unique <- function(x, key_cols) {
-  key_vals <- as.data.frame(x)[key_cols]
+  key_vals <- vctrs::new_data_frame(key_values(x, key_cols), n = nrow(x))
   vctrs::vec_unique_count(key_vals) == nrow(x)
+}
+
+#' Key columns as a bare list, without dispatching on the class of `x`
+#' @noRd
+key_values <- function(x, key_cols) {
+  unclass(x)[key_cols]
+}
+
+#' @noRd
+abort_key_not_unique <- function(call = caller_env()) {
+  abort(
+    c(
+      "Key is no longer unique after transformation.",
+      i = "Use `unkey()` first if you intend to break uniqueness."
+    ),
+    call = call
+  )
+}
+
+#' Abort when a transformation left duplicated keys in `result`
+#'
+#' Key columns that are the same vectors as in `template` need no uniqueness
+#' pass. A key that was already duplicated in `template` (attached with
+#' `.strict = FALSE`) is carried through a transformation that keeps the
+#' number of rows.
+#'
+#' @param result Transformed data that holds all key columns.
+#' @param template Keyed data before the transformation.
+#' @param key_cols Key column names.
+#' @noRd
+check_key_still_unique <- function(result, template, key_cols,
+                                   call = caller_env()) {
+  if (identical(key_values(result, key_cols), key_values(template, key_cols))) {
+    return(invisible(result))
+  }
+  if (key_is_unique(result, key_cols)) {
+    return(invisible(result))
+  }
+  carried <- nrow(result) == nrow(template) &&
+    all(key_cols %in% names(template)) &&
+    !key_is_unique(template, key_cols)
+  if (!carried) {
+    abort_key_not_unique(call)
+  }
+  invisible(result)
 }
 
 #' Restore keyed_df after transformation
@@ -173,30 +217,85 @@ restore_keyed_df <- function(x, key_cols) {
     return(tibble::as_tibble(x))
   }
 
-  # Check uniqueness
-  key_vals <- x[key_cols]
-  n_unique <- vctrs::vec_unique_count(key_vals)
-  if (n_unique != nrow(x)) {
-    abort(c(
-      "Key is no longer unique after transformation.",
-      i = "Use `unkey()` first if you intend to break uniqueness."
-    ))
+  if (!key_is_unique(x, key_cols)) {
+    abort_key_not_unique()
   }
 
   new_keyed_df(x, key_cols)
 }
 
 
+# Subsetting -------------------------------------------------------------------
+
+#' Subset a keyed data frame
+#'
+#' Rows and columns are selected as for a tibble. The result stays keyed while
+#' it holds every key column; selecting a row more than once duplicates its
+#' key and is an error.
+#'
+#' @param x A keyed data frame.
+#' @param i,j Row and column indices, as in [tibble::subsetting].
+#' @param ... Passed on to the tibble method.
+#' @param drop Coerce a single column to a vector?
+#'
+#' @return A keyed data frame, a tibble without key if a key column was
+#'   dropped, or a vector for `drop = TRUE` with a single column.
+#'
+#' @examples
+#' df <- key(data.frame(id = 1:3, x = c("a", "b", "c")), id)
+#' df[2:3, ]
+#' df[, "x"]
+#' try(df[c(1, 1), ])
+#'
+#' @name subset-keyed
+#' @export
+`[.keyed_df` <- function(x, i, j, ..., drop = FALSE) {
+  key_cols <- get_key_cols(x)
+  out <- NextMethod()
+
+  if (!is.data.frame(out) || is.null(key_cols)) {
+    return(out)
+  }
+  if (!all(key_cols %in% names(out))) {
+    return(as_unkeyed_tibble(out))
+  }
+  check_key_still_unique(out, x, key_cols)
+  out
+}
+
+
 # Helpers ----------------------------------------------------------------------
 
-#' Extract column names from tidy-select dots
+#' Column names selected by tidy-select dots
+#'
+#' @param .data A data frame.
+#' @param ... Tidy-select expressions. Argument names are ignored.
+#' @param .missing Header of the error raised for columns that do not exist.
+#' @param .call Calling environment shown in errors.
+#' @return Character vector of column names, in selection order.
 #' @noRd
-key_cols_from_dots <- function(.data, ...) {
-  dots <- enquos(...)
-  if (length(dots) == 0) {
-    return(character())
-  }
-  unname(vapply(dots, function(q) as_label(q), character(1)))
+key_cols_from_dots <- function(.data, ...,
+                               .missing = "Column(s) not found:",
+                               .call = caller_env()) {
+  dots <- unname(enquos(...))
+  loc <- tryCatch(
+    tidyselect::eval_select(
+      rlang::expr(c(!!!dots)),
+      .data,
+      allow_rename = FALSE,
+      error_call = .call
+    ),
+    vctrs_error_subscript_oob = function(cnd) {
+      if (!is.character(cnd$i)) {
+        rlang::cnd_signal(cnd)
+      }
+      abort(
+        c(.missing, paste0("- ", setdiff(cnd$i, names(.data)))),
+        call = .call
+      )
+    }
+  )
+  names(.data)[loc]
 }
 
 #' Validate that key columns are unique
@@ -240,9 +339,14 @@ tbl_sum.keyed_df <- function(x, ...) {
   key_str <- if (!is.null(key_cols)) paste(key_cols, collapse = ", ") else "none"
   if (has_id(x)) key_str <- paste0(key_str, " | .id")
 
+  # Entries after the dimensions come from the classes below keyed_df, such as
+  # the "Groups" line of a grouped data frame
+  inherited <- NextMethod()[-1]
+
   c(
     "A keyed tibble" = paste0(nrow(x), " x ", ncol(x)),
-    "Key" = key_str
+    "Key" = key_str,
+    inherited
   )
 }
 

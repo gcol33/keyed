@@ -89,18 +89,7 @@ dplyr_reconstruct.keyed_df <- function(data, template) {
     return(as_unkeyed_tibble(data))
   }
 
-  # Check uniqueness only if row count changed significantly
-  # (avoids expensive check on simple mutate)
-  if (nrow(data) != nrow(template)) {
-    key_vals <- data[key_cols]
-    n_unique <- vctrs::vec_unique_count(key_vals)
-    if (n_unique != nrow(data)) {
-      abort(c(
-        "Key is no longer unique after transformation.",
-        i = "Use `unkey()` first if you intend to break uniqueness."
-      ))
-    }
-  }
+  check_key_still_unique(data, template, key_cols)
 
   new_keyed_df(data, key_cols)
 }
@@ -124,15 +113,21 @@ select.keyed_df <- function(.data, ...) {
   key_cols <- get_key_cols(.data)
   result <- NextMethod()
 
-  if (all(key_cols %in% names(result))) {
-    result <- new_keyed_df(result, key_cols)
-  } else {
-    dropped <- setdiff(key_cols, names(result))
+  # `loc` holds the old position of each selected column under its new name.
+  # Grouping columns that were not selected are kept under their own name.
+  loc <- tidyselect::eval_select(rlang::expr(c(...)), unkey(.data))
+  selected <- match(match(key_cols, names(.data)), loc)
+  new_key_cols <- ifelse(is.na(selected), key_cols, names(loc)[selected])
+
+  dropped <- is.na(selected) & !key_cols %in% dplyr::group_vars(.data)
+  if (any(dropped)) {
     warn(c(
       "Key column(s) removed by select:",
-      paste0("- ", dropped)
+      paste0("- ", key_cols[dropped])
     ))
     result <- as_unkeyed_tibble(result)
+  } else {
+    result <- new_keyed_df(result, new_key_cols)
   }
   apply_snapshot_state(result, state)
 }
@@ -146,18 +141,7 @@ mutate.keyed_df <- function(.data, ...) {
   result <- NextMethod()
 
   if (all(key_cols %in% names(result))) {
-    old_keys <- .data[key_cols]
-    new_keys <- result[key_cols]
-
-    if (!identical(old_keys, new_keys)) {
-      n_unique <- vctrs::vec_unique_count(new_keys)
-      if (n_unique != nrow(result)) {
-        abort(c(
-          "Key is no longer unique after transformation.",
-          i = "Use `unkey()` first if you intend to break uniqueness."
-        ))
-      }
-    }
+    check_key_still_unique(result, .data, key_cols)
     result <- new_keyed_df(result, key_cols)
   } else {
     result <- as_unkeyed_tibble(result)
@@ -228,12 +212,7 @@ slice.keyed_df <- function(.data, ..., .preserve = FALSE) {
   result <- NextMethod()
 
   # Selecting a row more than once duplicates its key
-  if (!key_is_unique(result, key_cols) && key_is_unique(.data, key_cols)) {
-    abort(c(
-      "Key is no longer unique after transformation.",
-      i = "Use `unkey()` first if you intend to break uniqueness."
-    ))
-  }
+  check_key_still_unique(result, .data, key_cols)
 
   result <- new_keyed_df(result, key_cols)
   apply_snapshot_state(result, state)

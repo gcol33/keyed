@@ -241,3 +241,22 @@ test_that("add_id puts the ID column first for empty data", {
   expect_type(result$.id, "character")
   expect_equal(nrow(result), 0)
 })
+
+test_that("make_id takes strings and tidy-select helpers", {
+  df <- data.frame(country = c("US", "UK"), year = c(2020, 2021), x = 1:2)
+
+  expect_equal(make_id(df, "country", year)$.id, c("US|2020", "UK|2021"))
+  expect_equal(
+    make_id(df, dplyr::all_of(c("country", "year")))$.id,
+    c("US|2020", "UK|2021")
+  )
+  expect_error(make_id(df, nonexistent), "not found")
+})
+
+test_that("add_id IDs do not depend on row content", {
+  df <- data.frame(x = c(1, 1, 1))
+
+  ids <- add_id(df)$.id
+  expect_equal(anyDuplicated(ids), 0L)
+  expect_false(any(ids %in% add_id(df)$.id))
+})

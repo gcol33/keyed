@@ -251,3 +251,11 @@ test_that("find_duplicates() works with composite keys", {
 
   expect_equal(nrow(result), 2)  # Only the (1, 1) pair is duplicated
 })
+
+test_that("find_duplicates takes strings and tidy-select helpers", {
+  df <- data.frame(id = c(1, 1, 2), grp = c("a", "a", "b"), x = 1:3)
+
+  expect_equal(nrow(find_duplicates(df, "id")), 2)
+  expect_equal(nrow(find_duplicates(df, dplyr::all_of(c("id", "grp")))), 2)
+  expect_error(find_duplicates(df, nonexistent), "not found")
+})

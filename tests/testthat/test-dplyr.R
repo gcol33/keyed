@@ -282,3 +282,63 @@ test_that("rename keeps the name of a key column that is absent from the data", 
   expect_equal(get_key_cols(dplyr::rename(df, y = x)), "id")
   expect_equal(get_key_cols(dplyr::rename_with(df, toupper)), "id")
 })
+
+test_that("row selection at unchanged row count rejects duplicated keys", {
+  df <- key(data.frame(id = 1:3, g = c("a", "a", "b"), x = 4:6), id)
+
+  set.seed(1)
+  idx <- sample.int(3, 3, replace = TRUE)
+  expect_true(anyDuplicated(idx) > 0)
+  set.seed(1)
+  expect_error(
+    dplyr::slice_sample(df, n = 3, replace = TRUE),
+    "no longer unique"
+  )
+
+  # One row lost and one matched twice leaves the row count unchanged
+  other <- data.frame(id = c(1L, 1L, 2L), z = 1:3)
+  expect_error(dplyr::inner_join(df, other, by = "id"), "no longer unique")
+
+  expect_true(has_key(dplyr::slice_sample(df, n = 3)))
+  expect_true(has_key(dplyr::arrange(df, dplyr::desc(id))))
+  expect_true(has_key(dplyr::mutate(df, x = x + 1)))
+  expect_error(dplyr::mutate(df, id = c(1L, 1L, 2L)), "no longer unique")
+})
+
+test_that("grouped keyed data rejects duplicated keys at unchanged row count", {
+  df <- key(data.frame(id = 1:4, g = c("a", "a", "b", "b")), id)
+  gd <- dplyr::group_by(df, g)
+
+  expect_error(dplyr::slice(gd, c(1, 1)), "no longer unique")
+  expect_error(dplyr::mutate(gd, id = 1L), "no longer unique")
+})
+
+test_that("select() follows a renamed key column", {
+  df <- key(data.frame(id = 1:3, year = 2001:2003, x = c("a", "b", "c")), id, year)
+
+  expect_no_warning(result <- dplyr::select(df, new_id = id, year, x))
+  expect_equal(get_key_cols(result), c("new_id", "year"))
+  expect_equal(names(result), c("new_id", "year", "x"))
+
+  expect_no_warning(result <- dplyr::select(df, x, yr = year, id))
+  expect_equal(get_key_cols(result), c("id", "yr"))
+})
+
+test_that("select() reports a key column replaced by another column", {
+  df <- key(data.frame(id = 1:3, x = c("a", "b", "c")), id)
+
+  expect_warning(result <- dplyr::select(df, id = x), "Key column")
+  expect_false(has_key(result))
+})
+
+test_that("select() on grouped keyed data keeps a key that is a grouping column", {
+  df <- key(data.frame(id = 1:3, g = c("a", "b", "c"), x = 4:6), g)
+  gd <- dplyr::group_by(df, g)
+
+  suppressMessages(result <- dplyr::select(gd, x))
+  expect_equal(get_key_cols(result), "g")
+
+  result <- dplyr::select(gd, grp = g, x)
+  expect_equal(get_key_cols(result), "grp")
+  expect_equal(dplyr::group_vars(result), "grp")
+})

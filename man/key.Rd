@@ -12,8 +12,10 @@ key(.data) <- value
 \arguments{
 \item{.data}{A data frame or tibble.}
 
-\item{...}{Column names (unquoted) that form the key. Can be a single column
-or multiple columns for a composite key.}
+\item{...}{<\code{\link[dplyr:dplyr_tidy_select]{tidy-select}}> Columns that form
+the key: bare names, strings, or selection helpers such as
+\code{\link[dplyr:all_of]{dplyr::all_of()}} and \code{\link[dplyr:starts_with]{dplyr::starts_with()}}. Several columns form a
+composite key.}
 
 \item{.validate}{If \code{TRUE} (default), check that the key is unique.}
 
@@ -36,5 +38,9 @@ key(df, id)
 # Composite key
 df2 <- data.frame(country = c("US", "US", "UK"), year = c(2020, 2021, 2020), val = 1:3)
 key(df2, country, year)
+
+# Column names held in a character vector
+key_names <- c("country", "year")
+key(df2, dplyr::all_of(key_names))
 
 }

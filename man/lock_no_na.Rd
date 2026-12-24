@@ -9,7 +9,8 @@ lock_no_na(.data, ..., .strict = FALSE)
 \arguments{
 \item{.data}{A data frame.}
 
-\item{...}{Column names (unquoted) to check. If empty, checks all columns.}
+\item{...}{<\code{\link[dplyr:dplyr_tidy_select]{tidy-select}}> Columns to check.
+If empty, checks all columns.}
 
 \item{.strict}{If \code{TRUE}, error on failure. If \code{FALSE} (default), warn.}
 }

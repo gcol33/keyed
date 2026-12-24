@@ -164,3 +164,62 @@ test_that("summary.keyed_df() handles snapshot", {
   result <- summary(df)
   expect_equal(result$nrow, 3)
 })
+
+test_that("key() takes strings and tidy-select helpers", {
+  df <- data.frame(id = 1:3, idx = c(1, 1, 2), x = c("a", "b", "c"))
+
+  expect_equal(get_key_cols(key(df, "id")), "id")
+  expect_equal(get_key_cols(key(df, "id", x)), c("id", "x"))
+  expect_equal(get_key_cols(key(df, dplyr::all_of(c("id", "x")))), c("id", "x"))
+  expect_equal(get_key_cols(key(df, dplyr::starts_with("id"))), c("id", "idx"))
+  expect_equal(get_key_cols(key(df, id:idx)), c("id", "idx"))
+  expect_equal(get_key_cols(key(df, k = id)), "id")
+
+  expect_error(key(df, "nonexistent"), "Key column\\(s\\) not found in data")
+  expect_error(key(df, dplyr::starts_with("zz")), "At least one key column")
+})
+
+test_that("a missing key column is named without quotes", {
+  df <- data.frame(id = 1:3)
+  err <- expect_error(key(df, "nope"))
+  expect_match(conditionMessage(err), "- nope", fixed = TRUE)
+})
+
+test_that("header of a grouped keyed data frame shows the groups", {
+  df <- key(data.frame(id = 1:4, g = c("a", "a", "b", "b")), id)
+  header <- pillar::tbl_sum(dplyr::group_by(df, g))
+
+  expect_equal(header[["Key"]], "id")
+  expect_equal(header[["Groups"]], "g [2]")
+  expect_equal(names(header), c("A keyed tibble", "Key", "Groups"))
+  expect_equal(names(pillar::tbl_sum(df)), c("A keyed tibble", "Key"))
+})
+
+test_that("`[` keeps the key and rejects repeated rows", {
+  df <- key(data.frame(id = 1:3, x = c("a", "b", "c")), id)
+
+  expect_true(has_key(df[2:3, ]))
+  expect_true(has_key(df[3:1, ]))
+  expect_true(has_key(df[c("id", "x")]))
+  expect_equal(get_key_cols(df[df$id > 1, ]), "id")
+
+  expect_error(df[c(1, 1, 2), ], "no longer unique")
+  expect_error(df[c(1, 1), ], "no longer unique")
+  expect_error(df[c(1, 1, 2), "id"], "no longer unique")
+})
+
+test_that("`[` without a key column returns an unkeyed tibble", {
+  df <- key(data.frame(id = 1:3, x = c("a", "b", "c")), id)
+
+  result <- df[, "x"]
+  expect_false(has_key(result))
+  expect_s3_class(result, "tbl_df")
+  expect_null(attr(result, "keyed_cols"))
+  expect_equal(df[, "x", drop = TRUE], c("a", "b", "c"))
+  expect_equal(df[["x"]], c("a", "b", "c"))
+})
+
+test_that("`[` carries a key that was attached with duplicates", {
+  df <- suppressWarnings(key(data.frame(id = c(1, 1, 2), x = 1:3), id))
+  expect_true(has_key(df[3:1, ]))
+})
