@@ -31,6 +31,11 @@ A keyed data frame (class \code{keyed_df}).
 Attaches key metadata to a data frame, marking which column(s) form the
 unique identifier for rows. Keys are validated for uniqueness at creation.
 }
+\details{
+A step that repeats rows duplicates their key and is an error. This includes
+sampling with replacement, as in a bootstrap: remove the key with \code{\link[=unkey]{unkey()}}
+before resampling.
+}
 \examples{
 df <- data.frame(id = 1:3, x = c("a", "b", "c"))
 key(df, id)
@@ -42,5 +47,11 @@ key(df2, country, year)
 # Column names held in a character vector
 key_names <- c("country", "year")
 key(df2, dplyr::all_of(key_names))
+
+# A bootstrap sample repeats rows, so the key is removed first
+df |>
+  key(id) |>
+  unkey() |>
+  dplyr::slice_sample(prop = 1, replace = TRUE)
 
 }

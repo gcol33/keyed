@@ -14,7 +14,8 @@
 
 * Duplicated keys are detected when the number of rows is unchanged, as in
   `slice_sample(df, n = nrow(df), replace = TRUE)`, `df[c(1, 1, 2), ]` or an
-  `inner_join()` that drops one row and matches another twice.
+  `inner_join()` that drops one row and matches another twice. A bootstrap
+  resample of keyed data therefore needs `unkey()` first, whatever its size.
 
 * `select(df, new_id = id)` keeps the key under its new name. It used to warn
   that the key column was removed.
@@ -23,6 +24,14 @@
 
 * The documentation of `add_id()` describes the IDs as random; it used to
   state that they were computed from the row content.
+
+* `stamp()` on data that is already in the snapshot cache no longer evicts
+  another snapshot when the cache is full.
+
+* `find_duplicates()` handles data with a column named `.n`: that column is
+  kept and the count goes into `.nn`, with a message. On grouped data it
+  searches the whole data frame instead of each group, and without duplicates
+  it returns zero rows with all columns.
 
 # keyed 0.2.0
 

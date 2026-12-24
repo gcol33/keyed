@@ -342,3 +342,19 @@ test_that("select() on grouped keyed data keeps a key that is a grouping column"
   expect_equal(get_key_cols(result), "grp")
   expect_equal(dplyr::group_vars(result), "grp")
 })
+
+test_that("keyed data can be bootstrapped after unkey()", {
+  df <- key(data.frame(id = 1:3, x = 4:6), id)
+
+  for (n in c(2, 3, 5)) {
+    # Two draws of the first row, then the others
+    idx <- rep_len(c(1, 1, 2, 3), n)
+    expect_error(dplyr::slice(df, idx), "unkey")
+    expect_equal(dplyr::slice(unkey(df), idx)$id, idx)
+  }
+
+  set.seed(1)
+  boot <- dplyr::slice_sample(unkey(df), prop = 1, replace = TRUE)
+  expect_true(anyDuplicated(boot$id) > 0)
+  expect_false(has_key(boot))
+})
