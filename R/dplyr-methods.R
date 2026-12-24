@@ -74,8 +74,9 @@ renamed_key_cols <- function(before, after, key_cols) {
 dplyr_reconstruct.keyed_df <- function(data, template) {
   key_cols <- get_key_cols(template)
 
-  # Rebuild the groups of a grouped template before the key is re-attached
-  if (inherits(template, "grouped_df")) {
+  # Rebuild the groups of a grouped or rowwise template before the key is
+  # re-attached
+  if (has_row_groups(template)) {
     data <- NextMethod()
   }
 
@@ -241,6 +242,17 @@ group_by.keyed_df <- function(.data, ..., .add = FALSE, .drop = TRUE) {
     attr(result, "keyed_cols") <- key_cols
     class(result) <- unique(c("keyed_df", class(result)))
   }
+  apply_snapshot_state(result, state)
+}
+
+#' @importFrom dplyr rowwise
+#' @export
+rowwise.keyed_df <- function(data, ...) {
+  state <- capture_snapshot_state(data)
+  data <- state$data
+  key_cols <- get_key_cols(data)
+  result <- NextMethod()
+  result <- rekey_if_present(result, key_cols)
   apply_snapshot_state(result, state)
 }
 

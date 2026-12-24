@@ -45,6 +45,10 @@
   `NA_integer_`) as invalid. It used to fail with "missing value where
   TRUE/FALSE needed".
 
+* `rowwise()` on keyed data keeps the key, and the verbs that follow keep both
+  the key and the row-by-row evaluation. `key()` on rowwise data no longer
+  removes the rowwise grouping.
+
 # keyed 0.2.0
 
 ## New Features

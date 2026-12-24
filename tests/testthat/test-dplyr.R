@@ -358,3 +358,64 @@ test_that("keyed data can be bootstrapped after unkey()", {
   expect_true(anyDuplicated(boot$id) > 0)
   expect_false(has_key(boot))
 })
+
+test_that("rowwise() keeps the key through the following verbs", {
+  plain <- tibble::tibble(id = 1:3, g = c(1, 1, 2), a = c(1, 5, 3), b = c(4, 2, 6))
+  df <- key(plain, id)
+  rw <- dplyr::rowwise(df)
+  rw_plain <- dplyr::rowwise(plain)
+
+  verbs <- list(
+    identity,
+    function(d) dplyr::mutate(d, m = max(a, b)),
+    function(d) dplyr::filter(d, max(a, b) > 4),
+    function(d) dplyr::arrange(d, dplyr::desc(a)),
+    function(d) dplyr::select(d, id, a),
+    function(d) dplyr::rename(d, z = a),
+    function(d) dplyr::rename_with(d, toupper, .cols = a),
+    function(d) dplyr::slice(d, 1),
+    function(d) dplyr::distinct(d, id, .keep_all = TRUE),
+    function(d) d[2:3, ]
+  )
+  for (verb in verbs) {
+    result <- verb(rw)
+    expect_equal(get_key_cols(result), "id")
+    expect_s3_class(result, "rowwise_df")
+    expect_equal(unkey(result), verb(rw_plain))
+  }
+
+  ungrouped <- dplyr::ungroup(rw)
+  expect_equal(get_key_cols(ungrouped), "id")
+  expect_false(inherits(ungrouped, "rowwise_df"))
+
+  regrouped <- dplyr::group_by(rw, g)
+  expect_equal(get_key_cols(regrouped), "id")
+  expect_equal(dplyr::group_vars(regrouped), "g")
+
+  expect_error(dplyr::mutate(rw, id = 1L), "no longer unique")
+})
+
+test_that("rowwise() with id columns and on grouped keyed data", {
+  df <- key(tibble::tibble(id = 1:3, g = c(1, 1, 2), x = 1:3), id)
+
+  by_id <- dplyr::rowwise(df, id)
+  expect_equal(dplyr::group_vars(by_id), "id")
+  result <- dplyr::summarise(by_id, s = sum(x), .groups = "keep")
+  expect_equal(get_key_cols(result), "id")
+
+  from_grouped <- dplyr::rowwise(dplyr::group_by(df, g))
+  expect_equal(get_key_cols(from_grouped), "id")
+  expect_equal(dplyr::group_vars(from_grouped), "g")
+})
+
+test_that("key() keeps rowwise data rowwise", {
+  df <- key(dplyr::rowwise(tibble::tibble(id = 1:2, a = 1:2, b = 4:3)), id)
+  expect_equal(dplyr::mutate(df, m = max(a, b))$m, c(4L, 3L))
+})
+
+test_that("rowwise() keeps the snapshot reference and the watched state", {
+  df <- watch(key(tibble::tibble(id = 1:2, x = 1:2), id))
+  rw <- dplyr::rowwise(df)
+  expect_true(isTRUE(attr(rw, "keyed_watched")))
+  expect_false(is.null(attr(rw, "keyed_snapshot_ref")))
+})

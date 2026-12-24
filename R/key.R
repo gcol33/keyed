@@ -142,20 +142,25 @@ key_is_valid <- function(.data) {
 #' @return A keyed_df object.
 #' @noRd
 new_keyed_df <- function(x, key_cols) {
-  if (!inherits(x, "grouped_df")) x <- tibble::as_tibble(x)
+  if (!has_row_groups(x)) x <- tibble::as_tibble(x)
   attr(x, "keyed_cols") <- key_cols
   class(x) <- c("keyed_df", setdiff(class(x), "keyed_df"))
   x
 }
 
-#' Drop key metadata, keeping the grouping of a grouped data frame
+#' Is `x` grouped or rowwise?
 #'
-#' `tibble::as_tibble()` ungroups a grouped data frame, so grouped input only
-#' has its key removed.
+#' `tibble::as_tibble()` drops both kinds of grouping.
+#' @noRd
+has_row_groups <- function(x) {
+  inherits(x, c("grouped_df", "rowwise_df"))
+}
+
+#' Drop key metadata, keeping a grouped or rowwise data frame as such
 #' @noRd
 as_unkeyed_tibble <- function(x) {
   x <- unkey(x)
-  if (inherits(x, "grouped_df")) x else tibble::as_tibble(x)
+  if (has_row_groups(x)) x else tibble::as_tibble(x)
 }
 
 #' Is the key unique in `x`?
