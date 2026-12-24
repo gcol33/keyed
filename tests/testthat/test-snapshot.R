@@ -106,6 +106,42 @@ test_that("clear_all_snapshots shows warning with confirm", {
   expect_message(clear_all_snapshots(confirm = TRUE), "remove")
 })
 
+test_that("re-stamping cached content evicts no other snapshot", {
+  keyed:::clear_all_snapshots(confirm = FALSE)
+  on.exit(keyed:::clear_all_snapshots(confirm = FALSE))
+
+  size <- keyed:::SNAPSHOT_CACHE_SIZE
+  stamped <- lapply(seq_len(size), function(i) {
+    stamp(key(data.frame(id = 1:3, x = i), id), .silent = TRUE)
+  })
+  hashes <- sort(ls(keyed:::.snapshot_cache))
+  expect_length(hashes, size)
+
+  stamp(stamped[[size]], name = "again", .silent = TRUE)
+  expect_equal(sort(ls(keyed:::.snapshot_cache)), hashes)
+  expect_true("again" %in% list_snapshots()$name)
+
+  # New content still takes the slot of the oldest snapshot
+  stamp(key(data.frame(id = 1:3, x = 0), id), .silent = TRUE)
+  expect_equal(nrow(list_snapshots()), size)
+  expect_null(keyed:::get_snapshot(attr(stamped[[1]], "keyed_snapshot_ref")))
+})
+
+test_that("re-stamping cached content does not count its memory twice", {
+  keyed:::clear_all_snapshots(confirm = FALSE)
+  on.exit(keyed:::clear_all_snapshots(confirm = FALSE))
+
+  # Two entries that together stay under the cap, but not with one repeated
+  entry <- function(time) {
+    list(timestamp = time, data_size = 0.4 * keyed:::SNAPSHOT_MEMORY_CAP)
+  }
+  now <- Sys.time()
+  keyed:::store_snapshot("a", entry(now))
+  keyed:::store_snapshot("b", entry(now + 1))
+  keyed:::store_snapshot("b", entry(now + 2))
+  expect_equal(sort(ls(keyed:::.snapshot_cache)), c("a", "b"))
+})
+
 test_that("clear_snapshot with purge removes from cache", {
   keyed:::clear_all_snapshots(confirm = FALSE)
 

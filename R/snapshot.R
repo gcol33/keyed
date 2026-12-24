@@ -292,8 +292,13 @@ cache_memory_usage <- function() {
 }
 
 #' Store snapshot in cache with LRU eviction
+#'
+#' A snapshot with the same content is replaced, so it takes no additional slot
+#' or memory.
 #' @noRd
 store_snapshot <- function(hash, snapshot) {
+  remove_snapshot(hash)
+
   # Evict by LRU when count OR memory exceeded
   while (length(ls(.snapshot_cache)) >= SNAPSHOT_CACHE_SIZE ||
          (length(ls(.snapshot_cache)) > 0 &&
