@@ -259,3 +259,35 @@ test_that("find_duplicates takes strings and tidy-select helpers", {
   expect_equal(nrow(find_duplicates(df, dplyr::all_of(c("id", "grp")))), 2)
   expect_error(find_duplicates(df, nonexistent), "not found")
 })
+
+test_that("find_duplicates() keeps an existing .n column", {
+  df <- data.frame(id = c(2, 1, 2), .n = c(7, 8, 7))
+
+  expect_message(result <- find_duplicates(df, id), "already exists")
+  expect_equal(names(result), c("id", ".n", ".nn"))
+  expect_equal(result$.n, c(7, 7))
+  expect_equal(result$.nn, c(2L, 2L))
+
+  # .n can itself be the column that is checked
+  result <- suppressMessages(find_duplicates(df, .n))
+  expect_equal(result$id, c(2, 2))
+
+  df$.nn <- 1:3
+  result <- suppressMessages(find_duplicates(df, id))
+  expect_equal(result$.nnn, c(2L, 2L))
+})
+
+test_that("find_duplicates() searches across groups", {
+  df <- data.frame(id = c(1, 1, 2, NA, NA), g = c("a", "b", "a", "a", "b"))
+  result <- find_duplicates(dplyr::group_by(df, g), id)
+
+  expect_equal(names(result), c("id", "g", ".n"))
+  expect_equal(result$id, c(1, 1, NA, NA))
+  expect_equal(dplyr::group_vars(result), "g")
+})
+
+test_that("find_duplicates() returns all columns when there are no duplicates", {
+  df <- data.frame(id = 1:3, x = letters[1:3])
+  result <- suppressMessages(find_duplicates(df, id))
+  expect_equal(names(result), c("id", "x", ".n"))
+})

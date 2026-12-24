@@ -280,7 +280,9 @@ print.keyed_key_comparison <- function(x, ...) {
 #'   If empty, uses the key columns.
 #'
 #' @return Data frame containing only the rows with duplicate keys,
-#'   with a `.n` column showing the count.
+#'   with a `.n` column showing the count. If the data already has a column
+#'   `.n`, the count is stored in `.nn` (and so on) with a message. Duplicates
+#'   are searched in the whole data frame, also when it is grouped.
 #'
 #' @examples
 #' df <- data.frame(id = c(1, 1, 2, 3, 3, 3), x = letters[1:6])
@@ -301,17 +303,31 @@ find_duplicates <- function(.data, ...) {
   # Work with unkeyed data to avoid errors on duplicate key operations
   .data <- unkey(.data)
 
-  # Count occurrences
-  counts <- dplyr::count(.data, dplyr::across(dplyr::all_of(cols)), name = ".n")
-  dups <- counts[counts$.n > 1, , drop = FALSE]
+  key_vals <- vctrs::new_data_frame(key_values(.data, cols), n = nrow(.data))
+  key_id <- vctrs::vec_group_id(key_vals)
+  n <- tabulate(key_id, nbins = attr(key_id, "n"))[key_id]
+
+  count_col <- unused_count_name(names(.data))
+  if (count_col != ".n") {
+    cli::cli_alert_info(
+      "Column {.field .n} already exists, storing counts in {.field {count_col}}"
+    )
+  }
+  .data[[count_col]] <- n
+  dups <- dplyr::dplyr_row_slice(.data, which(n > 1))
 
   if (nrow(dups) == 0) {
     cli::cli_alert_success("No duplicates found")
     return(invisible(dups))
   }
 
-  # Return full rows for duplicates
-  dplyr::semi_join(.data, dups, by = cols) |>
-    dplyr::left_join(dups, by = cols) |>
-    dplyr::arrange(dplyr::across(dplyr::all_of(cols)))
+  dplyr::arrange(dups, dplyr::across(dplyr::all_of(cols)))
+}
+
+#' Name of the count column: `.n`, with further `n`s while the name is taken
+#' @noRd
+unused_count_name <- function(taken) {
+  name <- ".n"
+  while (name %in% taken) name <- paste0(name, "n")
+  name
 }

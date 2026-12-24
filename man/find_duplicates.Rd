@@ -14,7 +14,9 @@ If empty, uses the key columns.}
 }
 \value{
 Data frame containing only the rows with duplicate keys,
-with a \code{.n} column showing the count.
+with a \code{.n} column showing the count. If the data already has a column
+\code{.n}, the count is stored in \code{.nn} (and so on) with a message. Duplicates
+are searched in the whole data frame, also when it is grouped.
 }
 \description{
 Identifies rows with duplicate key values.
