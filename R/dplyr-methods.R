@@ -196,7 +196,7 @@ summarise.keyed_df <- function(.data, ..., .groups = NULL) {
   if (length(groups) > 0 && setequal(groups, key_cols)) {
     result <- rekey_if_unique(result, key_cols)
   } else {
-    result <- tibble::as_tibble(result)
+    result <- as_unkeyed_tibble(result)
   }
   apply_snapshot_state(result, state)
 }

@@ -419,3 +419,29 @@ test_that("rowwise() keeps the snapshot reference and the watched state", {
   expect_true(isTRUE(attr(rw, "keyed_watched")))
   expect_false(is.null(attr(rw, "keyed_snapshot_ref")))
 })
+
+test_that("summarise() on grouped keyed data groups its result as dplyr does", {
+  plain <- tibble::tibble(
+    id = 1:4, g = c(1, 1, 2, 2), h = c(1, 2, 1, 1), x = 1:4
+  )
+  gd <- dplyr::group_by(key(plain, id), g, h)
+  gd_plain <- dplyr::group_by(plain, g, h)
+
+  for (groups in c("drop_last", "drop", "keep", "rowwise")) {
+    result <- dplyr::summarise(gd, s = sum(x), .groups = groups)
+    expect_identical(
+      result,
+      dplyr::summarise(gd_plain, s = sum(x), .groups = groups)
+    )
+    expect_false(has_key(result))
+  }
+})
+
+test_that("summarise() by the key columns keeps the key and the groups", {
+  plain <- tibble::tibble(a = c(1, 1, 2), b = c(1, 2, 1), x = 1:3)
+  gd <- dplyr::group_by(key(plain, a, b), a, b)
+
+  result <- dplyr::summarise(gd, s = sum(x), .groups = "drop_last")
+  expect_equal(get_key_cols(result), c("a", "b"))
+  expect_equal(dplyr::group_vars(result), "a")
+})

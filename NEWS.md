@@ -49,6 +49,10 @@
   the key and the row-by-row evaluation. `key()` on rowwise data no longer
   removes the rowwise grouping.
 
+* `summarise()` on grouped keyed data returns the grouping that dplyr returns:
+  after `group_by(g, h)` the result stays grouped by `g`, and `.groups` is
+  respected. It used to be ungrouped.
+
 # keyed 0.2.0
 
 ## New Features
