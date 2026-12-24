@@ -39,7 +39,7 @@ rekey_if_present <- function(result, key_cols) {
   if (all(key_cols %in% names(result))) {
     new_keyed_df(result, key_cols)
   } else {
-    tibble::as_tibble(result)
+    as_unkeyed_tibble(result)
   }
 }
 
@@ -52,23 +52,37 @@ rekey_if_unique <- function(result, key_cols) {
       return(new_keyed_df(result, key_cols))
     }
   }
-  tibble::as_tibble(result)
+  as_unkeyed_tibble(result)
+}
+
+#' Key column names after a rename
+#'
+#' Renaming keeps column positions, so each key column is looked up by its
+#' position in the data before the rename.
+#' @noRd
+renamed_key_cols <- function(before, after, key_cols) {
+  names(after)[match(key_cols, names(before))]
 }
 
 
 #' @importFrom dplyr dplyr_reconstruct
 #' @export
 dplyr_reconstruct.keyed_df <- function(data, template) {
- key_cols <- get_key_cols(template)
+  key_cols <- get_key_cols(template)
+
+  # Rebuild the groups of a grouped template before the key is re-attached
+  if (inherits(template, "grouped_df")) {
+    data <- NextMethod()
+  }
 
   if (is.null(key_cols)) {
-    return(tibble::as_tibble(data))
+    return(as_unkeyed_tibble(data))
   }
 
   # Check if key columns still exist
   if (!all(key_cols %in% names(data))) {
     # Silently degrade - the operation intentionally removed key columns
-    return(tibble::as_tibble(data))
+    return(as_unkeyed_tibble(data))
   }
 
   # Check uniqueness only if row count changed significantly
@@ -114,7 +128,7 @@ select.keyed_df <- function(.data, ...) {
       "Key column(s) removed by select:",
       paste0("- ", dropped)
     ))
-    result <- tibble::as_tibble(result)
+    result <- as_unkeyed_tibble(result)
   }
   apply_snapshot_state(result, state)
 }
@@ -142,7 +156,7 @@ mutate.keyed_df <- function(.data, ...) {
     }
     result <- new_keyed_df(result, key_cols)
   } else {
-    result <- tibble::as_tibble(result)
+    result <- as_unkeyed_tibble(result)
   }
   apply_snapshot_state(result, state)
 }
@@ -165,22 +179,19 @@ rename.keyed_df <- function(.data, ...) {
   .data <- state$data
   key_cols <- get_key_cols(.data)
   result <- NextMethod()
+  result <- new_keyed_df(result, renamed_key_cols(.data, result, key_cols))
+  apply_snapshot_state(result, state)
+}
 
-  dots <- rlang::enquos(...)
-  rename_map <- vapply(dots, rlang::as_label, character(1))
-  old_names <- names(rename_map)
-
-  new_key_cols <- key_cols
-  for (i in seq_along(rename_map)) {
-    old_name <- rename_map[[i]]
-    new_name <- old_names[[i]]
-    idx <- which(new_key_cols == old_name)
-    if (length(idx) > 0) {
-      new_key_cols[idx] <- new_name
-    }
-  }
-
-  result <- new_keyed_df(result, new_key_cols)
+#' @importFrom dplyr rename_with
+#' @export
+rename_with.keyed_df <- function(.data, .fn, .cols = dplyr::everything(), ...) {
+  state <- capture_snapshot_state(.data)
+  .data <- state$data
+  key_cols <- get_key_cols(.data)
+  # `.cols` is a tidy-select expression, which NextMethod() cannot forward
+  result <- dplyr::rename_with(unkey(.data), .fn, .cols = {{ .cols }}, ...)
+  result <- new_keyed_df(result, renamed_key_cols(.data, result, key_cols))
   apply_snapshot_state(result, state)
 }
 
@@ -211,6 +222,15 @@ slice.keyed_df <- function(.data, ..., .preserve = FALSE) {
   .data <- state$data
   key_cols <- get_key_cols(.data)
   result <- NextMethod()
+
+  # Selecting a row more than once duplicates its key
+  if (!key_is_unique(result, key_cols) && key_is_unique(.data, key_cols)) {
+    abort(c(
+      "Key is no longer unique after transformation.",
+      i = "Use `unkey()` first if you intend to break uniqueness."
+    ))
+  }
+
   result <- new_keyed_df(result, key_cols)
   apply_snapshot_state(result, state)
 }

@@ -207,3 +207,69 @@ test_that("select with everything() preserves key", {
   expect_s3_class(result, "keyed_df")
   expect_equal(get_key_cols(result), "id")
 })
+
+test_that("rename updates the key for string, position and all_of() selections", {
+  df <- key(data.frame(id = 1:3, x = c("a", "b", "c")), id)
+
+  by_string <- dplyr::rename(df, new_id = "id")
+  by_position <- dplyr::rename(df, new_id = 1)
+  by_all_of <- dplyr::rename(df, dplyr::all_of(c(new_id = "id")))
+
+  expect_equal(get_key_cols(by_string), "new_id")
+  expect_equal(get_key_cols(by_position), "new_id")
+  expect_equal(get_key_cols(by_all_of), "new_id")
+  expect_true(key_is_valid(by_string))
+})
+
+test_that("rename_with updates the key column name", {
+  df <- key(data.frame(id = 1:3, grp = c("a", "a", "b"), x = 1:3), id, grp)
+
+  result <- dplyr::rename_with(df, toupper)
+
+  expect_equal(get_key_cols(result), c("ID", "GRP"))
+  expect_true(key_is_valid(result))
+
+  expect_no_warning(partial <- dplyr::rename_with(df, toupper, .cols = x))
+  expect_equal(names(partial), c("id", "grp", "X"))
+  expect_equal(get_key_cols(partial), c("id", "grp"))
+
+  starts <- dplyr::rename_with(df, toupper, .cols = dplyr::starts_with("i"))
+  expect_equal(get_key_cols(starts), c("ID", "grp"))
+})
+
+test_that("verbs on a grouped keyed data frame keep the grouping", {
+  df <- key(data.frame(id = 1:4, g = c("a", "a", "b", "b"), x = c(1, 2, 3, 4)), id)
+  grouped <- dplyr::group_by(df, g)
+
+  mutated <- dplyr::mutate(grouped, m = mean(x))
+  expect_equal(dplyr::group_vars(mutated), "g")
+  expect_true(has_key(mutated))
+  expect_equal(dplyr::mutate(mutated, m2 = mean(x))$m2, c(1.5, 1.5, 3.5, 3.5))
+
+  arranged <- dplyr::arrange(grouped, dplyr::desc(x))
+  expect_equal(dplyr::group_vars(arranged), "g")
+  expect_equal(dplyr::summarise(arranged, n = dplyr::n())$n, c(2L, 2L))
+
+  filtered <- dplyr::filter(grouped, x > 1)
+  expect_equal(dplyr::group_vars(filtered), "g")
+  expect_equal(dplyr::summarise(filtered, s = sum(x))$s, c(2, 7))
+
+  sliced <- dplyr::slice(grouped, 1)
+  expect_equal(dplyr::group_vars(sliced), "g")
+  expect_equal(sliced$id, c(1L, 3L))
+
+  selected <- dplyr::select(grouped, id, g)
+  expect_equal(dplyr::group_vars(selected), "g")
+  expect_true(has_key(selected))
+
+  ungrouped <- dplyr::ungroup(mutated)
+  expect_equal(dplyr::group_vars(ungrouped), character())
+  expect_true(has_key(ungrouped))
+})
+
+test_that("slice errors when a row is selected more than once", {
+  df <- key(data.frame(id = 1:3, x = c("a", "b", "c")), id)
+
+  expect_error(dplyr::slice(df, c(1, 1)), "no longer unique")
+  expect_equal(dplyr::slice(df, c(3, 1))$id, c(3L, 1L))
+})
