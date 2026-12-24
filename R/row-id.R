@@ -45,14 +45,8 @@ add_id <- function(.data, .id = ".id", .overwrite = FALSE) {
     .data[[.id]] <- NULL
   }
 
-  n <- nrow(.data)
-  if (n == 0) {
-    .data[[.id]] <- character(0)
-    return(.data)
-  }
-
   # Generate IDs
-  ids <- generate_ids(n)
+  ids <- generate_ids(nrow(.data))
 
   # Add column at the front
   .data <- tibble::add_column(.data, !!.id := ids, .before = 1)
@@ -287,7 +281,7 @@ bind_id <- function(..., .id = ".id") {
   # Ensure all data frames have the ID column (NA for those without)
   for (i in seq_along(dfs)) {
     if (!has_ids[i]) {
-      dfs[[i]][[.id]] <- NA_character_
+      dfs[[i]][[.id]] <- rep(NA_character_, nrow(dfs[[i]]))
     }
   }
 

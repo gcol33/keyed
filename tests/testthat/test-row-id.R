@@ -223,3 +223,21 @@ test_that("bind_id handles empty input", {
   result <- bind_id()
   expect_equal(nrow(result), 0)
 })
+
+test_that("bind_id accepts an empty data frame without IDs", {
+  df1 <- add_id(data.frame(x = 1:2))
+  df2 <- data.frame(x = integer())
+
+  result <- bind_id(df1, df2)
+
+  expect_equal(nrow(result), 2)
+  expect_equal(result$.id, df1$.id)
+})
+
+test_that("add_id puts the ID column first for empty data", {
+  result <- add_id(data.frame(x = integer(), y = character()))
+
+  expect_equal(names(result), c(".id", "x", "y"))
+  expect_type(result$.id, "character")
+  expect_equal(nrow(result), 0)
+})
