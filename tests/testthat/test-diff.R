@@ -168,3 +168,51 @@ test_that("print.keyed_diff() shows full summary", {
 
   expect_invisible(print(result))
 })
+
+test_that("diff works with one common row and several value columns", {
+  old <- key(data.frame(id = 1:2, a = c(1, 2), b = c("x", "y")), id)
+  new <- data.frame(id = 2:3, a = c(5, 6), b = c("y", "z"))
+
+  d <- diff(old, new)
+
+  expect_equal(d$n_removed, 1)
+  expect_equal(d$n_added, 1)
+  expect_equal(d$n_modified, 1)
+  expect_equal(d$n_unchanged, 0)
+  expect_named(d$changes, "a")
+  expect_equal(d$changes$a$old, 2)
+  expect_equal(d$changes$a$new, 5)
+})
+
+test_that("diff compares factors with different level sets by label", {
+  old <- key(data.frame(id = 1:2, f = factor(c("a", "b"))), id)
+  new <- data.frame(id = 1:2, f = factor(c("a", "c")))
+
+  d <- diff(old, new)
+
+  expect_equal(d$n_modified, 1)
+  expect_equal(d$n_unchanged, 1)
+  expect_equal(d$changes$f$id, 2L)
+})
+
+test_that("diff compares list columns element by element", {
+  old <- key(tibble::tibble(id = 1:2, l = list(1, 2:3)), id)
+  new <- tibble::tibble(id = 1:2, l = list(1, 2:4))
+
+  d <- diff(old, new)
+
+  expect_equal(d$n_modified, 1)
+  expect_equal(d$changes$l$id, 2L)
+})
+
+test_that("check_drift reports a changed factor level", {
+  df <- key(data.frame(id = 1:2, f = factor(c("a", "b"))), id)
+  df <- suppressMessages(stamp(df))
+  df$f <- factor(c("a", "c"))
+
+  report <- check_drift(df)
+
+  expect_true(report$has_drift)
+  expect_equal(report$diff$n_modified, 1)
+  clear_all_snapshots(confirm = FALSE)
+})

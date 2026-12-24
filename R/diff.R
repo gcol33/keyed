@@ -70,17 +70,15 @@ diff.keyed_df <- function(x, y, ...) {
 
   if (nrow(x_common) > 0 && length(value_cols) > 0) {
     # Build a logical matrix: TRUE where cells differ (NA-safe)
-    diff_matrix <- vapply(value_cols, function(col) {
-      old_val <- x_common[[col]]
-      new_val <- y_common[[col]]
-      # NA-safe: both NA = same, one NA = different
-      !( (is.na(old_val) & is.na(new_val)) | (!is.na(old_val) & !is.na(new_val) & old_val == new_val) )
-    }, logical(nrow(x_common)))
-
-    if (is.null(dim(diff_matrix))) {
-      # Single value_col produces a vector, not a matrix
-      diff_matrix <- matrix(diff_matrix, ncol = 1)
-      colnames(diff_matrix) <- value_cols
+    # One column per value column, one row per common key
+    diff_matrix <- matrix(
+      FALSE,
+      nrow = nrow(x_common),
+      ncol = length(value_cols),
+      dimnames = list(NULL, value_cols)
+    )
+    for (col in value_cols) {
+      diff_matrix[, col] <- cells_differ(x_common[[col]], y_common[[col]])
     }
 
     # Per-column change tibbles
@@ -117,6 +115,26 @@ diff.keyed_df <- function(x, y, ...) {
   )
 
   structure(result, class = "keyed_diff")
+}
+
+#' Which cells differ between two aligned columns
+#'
+#' Two missing values count as equal, a missing and a non-missing value as
+#' different. Factors are compared by label, list columns element by element.
+#' @noRd
+cells_differ <- function(old_val, new_val) {
+  if (is.list(old_val) || is.list(new_val)) {
+    return(!unlist(Map(identical, as.list(old_val), as.list(new_val)),
+                   use.names = FALSE))
+  }
+
+  if (is.factor(old_val)) old_val <- as.character(old_val)
+  if (is.factor(new_val)) new_val <- as.character(new_val)
+
+  old_na <- is.na(old_val)
+  new_na <- is.na(new_val)
+  same <- (old_na & new_na) | (!old_na & !new_na & old_val == new_val)
+  !same
 }
 
 #' @export
