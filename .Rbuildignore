@@ -19,3 +19,4 @@
 ^\.run.*$
 ^sidecars$
 ^CITATION\.cff$
+^\.gitattributes$
