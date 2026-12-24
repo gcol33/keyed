@@ -53,6 +53,7 @@ reference:
   - get_key_cols
   - key_is_valid
   - bind_keyed
+  - subset-keyed
 - title: Assumption Checks
   desc: Validate data assumptions
   contents:

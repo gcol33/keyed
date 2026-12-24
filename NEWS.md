@@ -1,3 +1,29 @@
+# keyed (development version)
+
+## New Features
+
+* `key()`, `lock_unique()`, `lock_no_na()`, `lock_coverage()`, `make_id()` and
+  `find_duplicates()` select columns with tidy-select: strings
+  (`key(df, "id")`), `all_of()` with a character vector, and helpers such as
+  `starts_with()` work next to bare names.
+
+* `[` method for keyed data frames: the result stays keyed while it holds
+  every key column, and selecting a row more than once is an error.
+
+## Bug Fixes
+
+* Duplicated keys are detected when the number of rows is unchanged, as in
+  `slice_sample(df, n = nrow(df), replace = TRUE)`, `df[c(1, 1, 2), ]` or an
+  `inner_join()` that drops one row and matches another twice.
+
+* `select(df, new_id = id)` keeps the key under its new name. It used to warn
+  that the key column was removed.
+
+* The header of a grouped keyed data frame shows the `Groups:` line.
+
+* The documentation of `add_id()` describes the IDs as random; it used to
+  state that they were computed from the row content.
+
 # keyed 0.2.0
 
 ## New Features
