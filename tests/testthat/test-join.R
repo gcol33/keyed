@@ -178,3 +178,68 @@ test_that("diagnose_join errors clearly without usable join columns", {
   expect_error(diagnose_join(x, y, use_joinspy = FALSE), "no common columns")
   expect_error(diagnose_join(x, y, by = "a", use_joinspy = FALSE), "not found in y")
 })
+
+test_that("diagnose_join names the join columns with incompatible types", {
+  x <- data.frame(id = 1:2, g = 1:2)
+  y <- data.frame(k = c("1", "2"), g = 1:2)
+  by <- c("g", "id" = "k")
+
+  err <- expect_error(
+    diagnose_join(x, y, by = by, use_joinspy = FALSE),
+    "Can't join `x$id` with `y$k`",
+    fixed = TRUE
+  )
+  expect_match(conditionMessage(err), "`x$id` is <integer>", fixed = TRUE)
+  expect_match(conditionMessage(err), "`y$k` is <character>", fixed = TRUE)
+
+  # The types are checked without rows as well, like in dplyr's joins
+  expect_error(
+    diagnose_join(x[0, ], y, by = by, use_joinspy = FALSE),
+    "incompatible types"
+  )
+  expect_error(dplyr::inner_join(x[0, ], y, by = by), "incompatible types")
+})
+
+test_that("diagnose_join accepts join columns with a common type", {
+  x <- data.frame(id = 1:2, f = factor(c("a", "b")))
+  y <- data.frame(id = c(1, 2), f = c("a", "b"))
+
+  diag <- diagnose_join(x, y, by = c("id", "f"), use_joinspy = FALSE)
+  expect_equal(diag$max_result_rows, 2)
+})
+
+test_that("diagnose_join accepts the same kinds of by as dplyr's joins", {
+  x <- data.frame(id = c(1, 1, 2), a = 1:3)
+  y <- data.frame(k = c(1, 2, 2), b = 1:3)
+
+  by_list <- list(x = "id", y = "k")
+  diag <- diagnose_join(x, y, by = by_list, use_joinspy = FALSE)
+  expect_equal(diag$max_result_rows, 4)
+  expect_equal(
+    diag$max_result_rows,
+    nrow(dplyr::inner_join(x, y, by = by_list, relationship = "many-to-many"))
+  )
+
+  for (by in list(1, TRUE, quote(id), list("id"), list(x = "id", y = c("k", "b")))) {
+    expect_error(
+      diagnose_join(x, y, by = by, use_joinspy = FALSE),
+      "`by` must be NULL, a character vector"
+    )
+  }
+})
+
+test_that("diagnose_join resolves by before handing over to joinspy", {
+  skip_if_not_installed("joinspy")
+  x <- data.frame(id = c(1, 1, 2), a = 1:3)
+  y <- data.frame(k = c(1, 2, 3), b = 1:3)
+
+  expected <- diagnose_join(x, y, by = c("id" = "k"))
+  expect_equal(expected$expected_rows$inner, 3)
+  expect_equal(diagnose_join(x, y, by = dplyr::join_by(id == k)), expected)
+  expect_equal(diagnose_join(x, y, by = list(x = "id", y = "k")), expected)
+
+  names(y)[1] <- "id"
+  expect_equal(diagnose_join(x, y), diagnose_join(x, y, by = "id"))
+
+  expect_error(diagnose_join(x, y, by = 1), "`by` must be NULL")
+})

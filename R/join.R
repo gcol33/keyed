@@ -12,9 +12,16 @@
 #' `joinspy::join_spy()` for enhanced diagnostics including whitespace
 #' detection, encoding issues, and detailed match analysis.
 #'
+#' The built-in diagnostics stop with an error when the join columns have
+#' incompatible types, as the dplyr joins do.
+#'
 #' @param x Left data frame.
 #' @param y Right data frame.
-#' @param by Join specification.
+#' @param by Join columns, given as in the dplyr joins: a character vector
+#'   (named when the columns are called differently in `x` and `y`), a
+#'   [dplyr::join_by()] specification with equality conditions, or a list with
+#'   the character vectors `x` and `y`. `NULL` (default) uses all columns that
+#'   `x` and `y` have in common.
 #' @param use_joinspy If TRUE (default), use joinspy for enhanced diagnostics
 #'   when available. Set to FALSE to use built-in diagnostics only.
 #'
@@ -30,12 +37,6 @@
 #'
 #' @export
 diagnose_join <- function(x, y, by = NULL, use_joinspy = TRUE) {
-  # Use joinspy if available and requested
-  if (use_joinspy && has_joinspy()) {
-    return(joinspy::join_spy(x, y, by = by))
-  }
-
-  # Built-in diagnostics
   by_spec <- normalize_by(by, x, y)
 
   if (length(by_spec$x) == 0) {
@@ -49,6 +50,14 @@ diagnose_join <- function(x, y, by = NULL, use_joinspy = TRUE) {
   if (length(missing_y) > 0) {
     abort(c("Join column(s) not found in y:", paste0("- ", missing_y)))
   }
+
+  # Use joinspy if available and requested
+  if (use_joinspy && has_joinspy()) {
+    return(joinspy::join_spy(x, y, by = by_as_character(by_spec)))
+  }
+
+  # Built-in diagnostics
+  check_join_types(x, y, by_spec)
 
   x_unique <- is_unique_on(x, by_spec$x)
   y_unique <- is_unique_on(y, by_spec$y)
@@ -112,7 +121,7 @@ is_unique_on <- function(df, cols) {
 
 #' Normalize join 'by' specification
 #' @noRd
-normalize_by <- function(by, x, y) {
+normalize_by <- function(by, x, y, call = caller_env()) {
   if (is.null(by)) {
     # Natural join - find common columns
     common <- intersect(names(x), names(y))
@@ -136,7 +145,55 @@ normalize_by <- function(by, x, y) {
     return(list(x = by$x, y = by$y))
   }
 
-  abort("`by` must be NULL, a character vector, or a `join_by()` specification.")
+  if (is.list(by) && is.character(by[["x"]]) && is.character(by[["y"]]) &&
+      length(by[["x"]]) == length(by[["y"]])) {
+    return(list(x = unname(by[["x"]]), y = unname(by[["y"]])))
+  }
+
+  abort(
+    c(
+      paste(
+        "`by` must be NULL, a character vector, a `join_by()` specification,",
+        "or a list with character vectors `x` and `y` of the same length."
+      ),
+      x = paste0("`by` is a <", class(by)[1], "> object.")
+    ),
+    call = call
+  )
+}
+
+#' Normalized 'by' as the character vector `c("x_col" = "y_col")`
+#' @noRd
+by_as_character <- function(by_spec) {
+  if (identical(by_spec$x, by_spec$y)) {
+    return(by_spec$x)
+  }
+  rlang::set_names(by_spec$y, by_spec$x)
+}
+
+#' Abort when a pair of join columns has no common type
+#' @noRd
+check_join_types <- function(x, y, by_spec, call = caller_env()) {
+  for (i in seq_along(by_spec$x)) {
+    x_name <- paste0("x$", by_spec$x[i])
+    y_name <- paste0("y$", by_spec$y[i])
+    tryCatch(
+      vctrs::vec_ptype2(x[[by_spec$x[i]]], y[[by_spec$y[i]]]),
+      vctrs_error_incompatible_type = function(cnd) {
+        abort(
+          c(
+            paste0("Can't join `", x_name, "` with `", y_name,
+                   "`: incompatible types."),
+            x = paste0("`", x_name, "` is <", vctrs::vec_ptype_full(cnd$x), ">."),
+            x = paste0("`", y_name, "` is <", vctrs::vec_ptype_full(cnd$y), ">."),
+            i = "Convert one of the columns before joining."
+          ),
+          call = call
+        )
+      }
+    )
+  }
+  invisible(NULL)
 }
 
 #' Count duplicate key values

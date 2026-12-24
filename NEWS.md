@@ -33,6 +33,14 @@
   searches the whole data frame instead of each group, and without duplicates
   it returns zero rows with all columns.
 
+* `diagnose_join()` resolves `by` the same way with and without joinspy. With
+  joinspy installed, `by = NULL` reported no matches and `join_by()` was an
+  error. A list with the elements `x` and `y` is accepted as in the dplyr
+  joins, and any other kind of `by` is an error that names what was passed.
+
+* `diagnose_join(use_joinspy = FALSE)` names both join columns and their types
+  when the types are incompatible.
+
 # keyed 0.2.0
 
 ## New Features

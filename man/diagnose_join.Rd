@@ -11,7 +11,11 @@ diagnose_join(x, y, by = NULL, use_joinspy = TRUE)
 
 \item{y}{Right data frame.}
 
-\item{by}{Join specification.}
+\item{by}{Join columns, given as in the dplyr joins: a character vector
+(named when the columns are called differently in \code{x} and \code{y}), a
+\code{\link[dplyr:join_by]{dplyr::join_by()}} specification with equality conditions, or a list with
+the character vectors \code{x} and \code{y}. \code{NULL} (default) uses all columns that
+\code{x} and \code{y} have in common.}
 
 \item{use_joinspy}{If TRUE (default), use joinspy for enhanced diagnostics
 when available. Set to FALSE to use built-in diagnostics only.}
@@ -28,6 +32,9 @@ Useful for detecting many-to-many joins that would explode row count.
 If the joinspy package is installed, this function delegates to
 \code{joinspy::join_spy()} for enhanced diagnostics including whitespace
 detection, encoding issues, and detailed match analysis.
+
+The built-in diagnostics stop with an error when the join columns have
+incompatible types, as the dplyr joins do.
 }
 \examples{
 x <- data.frame(id = c(1, 1, 2), a = 1:3)
